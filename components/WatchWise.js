@@ -7,6 +7,7 @@ import { playPing, speak, stopSpeaking, isSpeechSupported } from "@/lib/audio";
 const DEFAULT_DATA = {
   favorites: [],
   history: [],
+  watchlist: [],
   recommendations: [],
   settings: { theme: "dark", soundEnabled: true },
 };
@@ -298,7 +299,7 @@ function AutocompleteInput({ t, onSelect, value, onChange, soundEnabled }) {
   );
 }
 
-function RecCard({ rec, t, onRate, soundEnabled }) {
+function RecCard({ rec, t, onRate, onAddToWatchlist, inWatchlist, soundEnabled }) {
   const [expanded, setExpanded] = useState(false);
   const [speaking, setSpeaking] = useState(false);
 
@@ -416,6 +417,33 @@ function RecCard({ rec, t, onRate, soundEnabled }) {
         )}
       </div>
 
+      <button
+        onClick={() => onAddToWatchlist(rec)}
+        disabled={inWatchlist}
+        style={{
+          width: "100%",
+          padding: "12px",
+          border: "none",
+          borderTop: `1px solid ${t.border}`,
+          background: inWatchlist ? t.violetSubtle : "transparent",
+          color: t.violet,
+          fontSize: 13,
+          fontWeight: 700,
+          cursor: inWatchlist ? "default" : "pointer",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 6,
+          fontFamily: "inherit",
+          transition: "background 0.15s",
+        }}
+        onMouseEnter={(e) => !inWatchlist && (e.currentTarget.style.background = t.violetSubtle)}
+        onMouseLeave={(e) => !inWatchlist && (e.currentTarget.style.background = "transparent")}
+      >
+        <span style={{ fontSize: 15 }}>{inWatchlist ? "✓" : "+"}</span>
+        {inWatchlist ? "Saved to Watchlist" : "Save to Watchlist"}
+      </button>
+
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", borderTop: `1px solid ${t.border}` }}>
         {ratingButtons.map((btn, idx) => (
           <button
@@ -471,6 +499,181 @@ function HistoryCard({ item, t, onCycleRating, onDelete }) {
           background: t.errorSubtle, border: "none", borderRadius: 8, padding: "8px 10px",
           cursor: "pointer", color: t.error, fontSize: 14, fontWeight: 700,
         }}>✕</button>
+      </div>
+    </div>
+  );
+}
+
+function WatchlistCard({ item, t, onRate, onRemove, soundEnabled }) {
+  const [expanded, setExpanded] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+
+  const ratingButtons = [
+    { key: "enjoyed", label: "Enjoyed", icon: "✓", color: "success" },
+    { key: "neutral", label: "Neutral", icon: "—", color: "warning" },
+    { key: "disliked", label: "Didn't Enjoy", icon: "✕", color: "error" },
+    { key: "not_interested", label: "Not Interested", icon: "⊘", color: "muted" },
+  ];
+
+  const handleSpeak = () => {
+    if (!soundEnabled) return;
+    if (speaking) {
+      stopSpeaking();
+      setSpeaking(false);
+      return;
+    }
+    const text = `${item.title}, ${item.year ? `from ${item.year}, ` : ""}${item.type}.
+      Synopsis: ${item.synopsis || ""}.
+      ${item.whyRecommended ? `Why it was recommended: ${item.whyRecommended}.` : ""}
+      ${item.triggerWarnings?.length ? `Trigger warnings include: ${item.triggerWarnings.join(", ")}.` : ""}
+      ${item.whereToWatch?.length ? `Available on ${item.whereToWatch.join(", ")}.` : ""}`;
+    speak(text);
+    setSpeaking(true);
+    setTimeout(() => setSpeaking(false), 30000);
+  };
+
+  return (
+    <div style={{
+      background: t.card, border: `1px solid ${t.border}`, borderRadius: 16,
+      overflow: "hidden", boxShadow: t.shadow,
+    }}>
+      <div style={{ padding: "18px 22px 14px" }}>
+        <div style={{
+          display: "flex", justifyContent: "space-between", alignItems: "flex-start",
+          gap: 12, marginBottom: 8,
+        }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <h3 style={{
+              margin: 0, fontSize: 17, fontWeight: 700, color: t.text,
+              lineHeight: 1.3, fontFamily: "'Sora', sans-serif",
+            }}>{item.title}</h3>
+            {item.year && (
+              <span style={{ color: t.textMuted, fontSize: 13, fontWeight: 500 }}>{item.year}</span>
+            )}
+          </div>
+          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+            <TypeBadge type={item.type} />
+            {isSpeechSupported() && (
+              <button
+                onClick={handleSpeak}
+                aria-label={speaking ? "Stop reading" : "Read aloud"}
+                style={{
+                  background: speaking ? t.accentSubtle : "transparent",
+                  border: `1px solid ${speaking ? t.accent : t.border}`,
+                  borderRadius: 8, padding: "4px 8px", cursor: "pointer",
+                  color: speaking ? t.accent : t.textMuted, fontSize: 13,
+                  lineHeight: 1, fontFamily: "inherit",
+                }}
+              >{speaking ? "🔊" : "🔉"}</button>
+            )}
+          </div>
+        </div>
+
+        {item.synopsis && (
+          <p style={{ margin: "8px 0", color: t.textSecondary, fontSize: 13.5, lineHeight: 1.6 }}>
+            {item.synopsis}
+          </p>
+        )}
+
+        {(item.whyRecommended || item.triggerWarnings?.length || item.whereToWatch?.length) && (
+          <button
+            onClick={() => setExpanded(!expanded)}
+            style={{
+              background: "none", border: "none", color: t.accent, fontSize: 13,
+              fontWeight: 600, cursor: "pointer", padding: "4px 0",
+              display: "flex", alignItems: "center", gap: 4, fontFamily: "inherit",
+            }}
+          >
+            {expanded ? "Show less" : "More details"}{" "}
+            <span style={{
+              display: "inline-block", transition: "transform 0.2s",
+              transform: expanded ? "rotate(180deg)" : "rotate(0deg)",
+            }}>▾</span>
+          </button>
+        )}
+
+        {expanded && (
+          <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 14 }}>
+            {item.whyRecommended && (
+              <div>
+                <div style={detailLabel(t.violet)}>Why this was recommended</div>
+                <p style={{ margin: 0, color: t.textSecondary, fontSize: 13, lineHeight: 1.6 }}>
+                  {item.whyRecommended}
+                </p>
+              </div>
+            )}
+            {item.triggerWarnings?.length > 0 && (
+              <div>
+                <div style={detailLabel(t.error)}>⚠ Trigger Warnings</div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {item.triggerWarnings.map((tw, i) => (
+                    <span key={i} style={tagStyle(t.errorSubtle, t.error)}>{tw}</span>
+                  ))}
+                </div>
+              </div>
+            )}
+            {item.whereToWatch?.length > 0 && (
+              <div>
+                <div style={detailLabel(t.success)}>Where to watch</div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {item.whereToWatch.map((p, i) => (
+                    <span key={i} style={{ ...tagStyle(t.successSubtle, t.success), fontWeight: 600 }}>{p}</span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      <button
+        onClick={() => onRemove(item)}
+        style={{
+          width: "100%", padding: "11px",
+          border: "none", borderTop: `1px solid ${t.border}`,
+          background: "transparent", color: t.textMuted,
+          fontSize: 12, fontWeight: 600, cursor: "pointer",
+          fontFamily: "inherit", transition: "all 0.15s",
+        }}
+        onMouseEnter={(e) => { e.currentTarget.style.background = t.errorSubtle; e.currentTarget.style.color = t.error; }}
+        onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = t.textMuted; }}
+      >
+        Remove from Watchlist
+      </button>
+
+      <div style={{
+        padding: "10px 16px",
+        background: t.bg,
+        fontSize: 11,
+        fontWeight: 700,
+        textTransform: "uppercase",
+        letterSpacing: "0.08em",
+        color: t.textMuted,
+        textAlign: "center",
+        borderTop: `1px solid ${t.border}`,
+      }}>
+        Watched it? Rate below
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr" }}>
+        {ratingButtons.map((btn, idx) => (
+          <button
+            key={btn.key}
+            onClick={() => onRate(item, btn.key)}
+            style={{
+              padding: "13px 8px", background: "none", border: "none",
+              borderRight: idx % 2 === 0 ? `1px solid ${t.border}` : "none",
+              borderBottom: idx < 2 ? `1px solid ${t.border}` : "none",
+              color: t[btn.color], fontSize: 12, fontWeight: 700, cursor: "pointer",
+              display: "flex", alignItems: "center", justifyContent: "center",
+              gap: 5, fontFamily: "inherit", transition: "background 0.15s",
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = t[btn.color + "Subtle"])}
+            onMouseLeave={(e) => (e.currentTarget.style.background = "none")}
+          >
+            <span style={{ fontSize: 15 }}>{btn.icon}</span> {btn.label}
+          </button>
+        ))}
       </div>
     </div>
   );
@@ -710,6 +913,7 @@ export default function WatchWise() {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [favorites, setFavorites] = useState([]);
   const [history, setHistory] = useState([]);
+  const [watchlist, setWatchlist] = useState([]);
   const [recommendations, setRecommendations] = useState([]);
   const [loading, setLoading] = useState(false);
   const [inputVal, setInputVal] = useState("");
@@ -738,6 +942,7 @@ export default function WatchWise() {
       .then((data) => {
         setFavorites(data.favorites || []);
         setHistory(data.history || []);
+        setWatchlist(data.watchlist || []);
         setRecommendations(data.recommendations || []);
         setThemeName(data.settings?.theme || "dark");
         setSoundEnabled(data.settings?.soundEnabled !== false);
@@ -795,7 +1000,7 @@ export default function WatchWise() {
       const res = await fetch("/api/recommend", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ favorites, history }),
+        body: JSON.stringify({ favorites, history, watchlist }),
       });
       if (!res.ok) throw new Error("Request failed");
       const data = await res.json();
@@ -815,9 +1020,27 @@ export default function WatchWise() {
     const entry = { ...rec, rating, ratedAt: new Date().toISOString() };
     const nextHistory = [entry, ...history];
     const nextRecs = recommendations.filter((r) => r.title !== rec.title);
+    const nextWatchlist = watchlist.filter((w) => w.title !== rec.title);
     setHistory(nextHistory);
     setRecommendations(nextRecs);
-    persist({ history: nextHistory, recommendations: nextRecs });
+    setWatchlist(nextWatchlist);
+    persist({ history: nextHistory, recommendations: nextRecs, watchlist: nextWatchlist });
+  };
+
+  const addToWatchlist = (rec) => {
+    if (watchlist.some((w) => w.title.toLowerCase() === rec.title.toLowerCase())) return;
+    const entry = { ...rec, addedAt: new Date().toISOString() };
+    const next = [entry, ...watchlist];
+    setWatchlist(next);
+    persist({ watchlist: next });
+  };
+
+  const removeFromWatchlist = (item) => {
+    const next = watchlist.filter(
+      (w) => !(w.title === item.title && w.addedAt === item.addedAt)
+    );
+    setWatchlist(next);
+    persist({ watchlist: next });
   };
 
   const cycleRating = (item) => {
@@ -839,9 +1062,10 @@ export default function WatchWise() {
   const clearAll = () => {
     setFavorites([]);
     setHistory([]);
+    setWatchlist([]);
     setRecommendations([]);
     persist({
-      favorites: [], history: [], recommendations: [],
+      favorites: [], history: [], watchlist: [], recommendations: [],
       settings: { theme: themeName, soundEnabled },
     });
   };
@@ -888,6 +1112,7 @@ export default function WatchWise() {
 
   const navItems = [
     { id: "discover", label: "Discover", icon: "◈" },
+    { id: "watchlist", label: "Watchlist", icon: "★" },
     { id: "taste", label: "Taste", icon: "✦" },
     { id: "history", label: "History", icon: "▤" },
     { id: "settings", label: "Settings", icon: "⚙" },
@@ -994,7 +1219,14 @@ export default function WatchWise() {
                 <h2 style={sectionTitle(t)}>Recommended for You</h2>
                 {recommendations.map((rec, i) => (
                   <div key={rec.title + i} style={{ animation: `fadeUp 0.4s ease ${i * 0.07}s both` }}>
-                    <RecCard rec={rec} t={t} onRate={rateRec} soundEnabled={soundEnabled} />
+                    <RecCard
+                      rec={rec}
+                      t={t}
+                      onRate={rateRec}
+                      onAddToWatchlist={addToWatchlist}
+                      inWatchlist={watchlist.some((w) => w.title === rec.title)}
+                      soundEnabled={soundEnabled}
+                    />
                   </div>
                 ))}
               </div>
@@ -1016,6 +1248,56 @@ export default function WatchWise() {
                   Add your favorites to get started
                 </p>
                 <p style={{ fontSize: 13 }}>Movies, shows, anime, cartoons — anything you love</p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {tab === "watchlist" && (
+          <div style={{ maxWidth: 720, margin: "0 auto" }}>
+            <div style={{
+              display: "flex", justifyContent: "space-between", alignItems: "baseline",
+              marginBottom: 6, flexWrap: "wrap", gap: 10,
+            }}>
+              <h2 style={{ ...sectionTitle(t), marginBottom: 0 }}>
+                Watchlist{" "}
+                <span style={{ color: t.textMuted, fontWeight: 500, fontSize: 13 }}>
+                  {watchlist.length} title{watchlist.length !== 1 && "s"}
+                </span>
+              </h2>
+            </div>
+            <p style={{ color: t.textMuted, fontSize: 13, marginBottom: 20 }}>
+              Saved titles to watch later. Rate them once you've seen them — they'll move to your history.
+            </p>
+
+            {watchlist.length === 0 ? (
+              <div style={{ textAlign: "center", padding: "60px 20px", color: t.textMuted }}>
+                <div style={{ fontSize: 48, marginBottom: 16, opacity: 0.4 }}>★</div>
+                <p style={{
+                  fontSize: 16, fontWeight: 600, color: t.textSecondary, marginBottom: 6,
+                }}>
+                  Your watchlist is empty
+                </p>
+                <p style={{ fontSize: 13 }}>
+                  Tap "Save to Watchlist" on any recommendation to keep it for later
+                </p>
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+                {watchlist.map((item, i) => (
+                  <div
+                    key={item.title + item.addedAt}
+                    style={{ animation: `fadeUp 0.3s ease ${i * 0.04}s both` }}
+                  >
+                    <WatchlistCard
+                      item={item}
+                      t={t}
+                      onRate={rateRec}
+                      onRemove={removeFromWatchlist}
+                      soundEnabled={soundEnabled}
+                    />
+                  </div>
+                ))}
               </div>
             )}
           </div>

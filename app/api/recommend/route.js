@@ -4,7 +4,7 @@ const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
 export async function POST(request) {
   try {
-    const { favorites, history } = await request.json();
+    const { favorites, history, watchlist } = await request.json();
 
     if (!favorites || !Array.isArray(favorites) || favorites.length === 0) {
       return Response.json(
@@ -17,7 +17,8 @@ export async function POST(request) {
     const neutral = (history || []).filter((h) => h.rating === "neutral").map((h) => h.title);
     const disliked = (history || []).filter((h) => h.rating === "disliked").map((h) => h.title);
     const notInterested = (history || []).filter((h) => h.rating === "not_interested").map((h) => h.title);
-    const allKnown = [...favorites, ...enjoyed, ...neutral, ...disliked, ...notInterested];
+    const watchlistTitles = (watchlist || []).map((w) => w.title);
+    const allKnown = [...favorites, ...enjoyed, ...neutral, ...disliked, ...notInterested, ...watchlistTitles];
 
     const userMsg = `My favorite shows/movies/anime/cartoons: ${favorites.join(", ")}.
 ${enjoyed.length ? `\nShows I watched and ENJOYED: ${enjoyed.join(", ")}. Recommend more like these.` : ""}
