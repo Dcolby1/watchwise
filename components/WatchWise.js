@@ -908,6 +908,7 @@ function tagStyle(bg, color) {
 export default function WatchWise() {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [startupError, setStartupError] = useState("");
   const [tab, setTab] = useState("discover");
   const [themeName, setThemeName] = useState("dark");
   const [soundEnabled, setSoundEnabled] = useState(true);
@@ -926,20 +927,31 @@ export default function WatchWise() {
   const t = themes[themeName];
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    let active = true;
+    const timeout = setTimeout(() => {
+      if (active) setStartupError("Connecting to your account is taking longer than usual.");
+    }, 15000);
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, session) => {
+      if (!active) return;
+      clearTimeout(timeout);
+      setStartupError("");
       setUser(session?.user ?? null);
       setAuthLoading(false);
     });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, session) => {
-      setUser(session?.user ?? null);
-    });
-    return () => subscription.unsubscribe();
+    return () => { active = false; clearTimeout(timeout); subscription.unsubscribe(); };
   }, []);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user?.id) return;
+    let active = true;
+    setReady(false);
+    const timeout = setTimeout(() => {
+      if (active) setStartupError("Your library is taking longer than usual to load.");
+    }, 15000);
     loadCloudData(user.id)
       .then((data) => {
+        if (!active) return;
+        setStartupError("");
         setFavorites(data.favorites || []);
         setHistory(data.history || []);
         setWatchlist(data.watchlist || []);
@@ -951,9 +963,10 @@ export default function WatchWise() {
       })
       .catch((err) => {
         console.error("Load error:", err);
-        setReady(true);
-      });
-  }, [user]);
+        if (active) setStartupError("We couldn't load your saved library. Please check your connection and try again.");
+      }).finally(() => clearTimeout(timeout));
+    return () => { active = false; clearTimeout(timeout); };
+  }, [user?.id]);
 
   useEffect(() => {
     if (!authLoading && !user) window.location.href = "/login";
@@ -1092,6 +1105,13 @@ export default function WatchWise() {
   const filteredHistory =
     historyFilter === "all" ? history : history.filter((h) => h.rating === historyFilter);
 
+  if (startupError) {
+    return <main style={{ minHeight: "100vh", display: "grid", placeContent: "center", padding: 24, background: t.bg, color: t.text, textAlign: "center" }}>
+      <h1>WatchWise</h1>
+      <p role="alert">{startupError}</p>
+      <button style={mainBtnStyle(t, false)} onClick={() => window.location.reload()}>Try again</button>
+    </main>;
+  }
   if (authLoading || !ready) {
     return (
       <div style={{
