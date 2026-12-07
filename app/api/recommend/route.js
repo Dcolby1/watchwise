@@ -34,7 +34,7 @@ Return ONLY valid JSON (no markdown, no backticks, no other text) in this exact 
 {"recommendations":[{"title":"...","type":"anime|movie|show|cartoon","year":"...","synopsis":"2-3 sentence synopsis","whyRecommended":"1-2 sentences explaining why this fits my taste profile, referencing specific things I liked or disliked","triggerWarnings":["warning1","warning2"],"whereToWatch":["Platform 1","Platform 2"]}]}`;
 
     const message = await client.messages.create({
-      model: "claude-sonnet-4-20250514",
+      model: process.env.ANTHROPIC_MODEL || "claude-sonnet-4-6",
       max_tokens: 4000,
       system:
         "You are a media recommendation expert with encyclopedic knowledge of movies, TV shows, anime, and cartoons worldwide. Always return ONLY valid JSON with no markdown formatting, no backticks, no preamble. Every recommendation must be a real, existing title with accurate streaming/purchase platforms as of 2025. Be thoughtful about trigger warnings — include content warnings for violence, sexual content, substance abuse, death, mental health themes, body horror, etc. Pay close attention to what the user disliked and was not interested in — those signals are just as important as what they enjoyed. Titles they felt neutral about suggest the general direction was okay but execution or specific elements missed the mark.",
